@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} — InBlog{% endblock %}
+{% block content %}
+<article class="article container">
+  <a class="back-link" href="{% url 'blog:home' %}">← Back to stories</a>
+  <div class="article-heading">
+    <div class="eyebrow"><span class="eyebrow-line"></span> A story by {{ post.author.username }}</div>
+    <h1>{{ post.title }}</h1>
+    {% if post.excerpt %}<p class="article-deck">{{ post.excerpt }}</p>{% endif %}
+    <div class="article-byline">
+      <span class="avatar avatar-large">{{ post.author.username|first|upper }}</span>
+      <div><strong>{{ post.author.username }}</strong><span>{{ post.created_at|date:"F j, Y" }}{% if post.updated_at != post.created_at %} · Updated {{ post.updated_at|date:"F j, Y" }}{% endif %}</span></div>
+      {% if user == post.author %}
+        <div class="article-actions"><a class="button button-outline button-small" href="{% url 'blog:update' post.pk %}">Edit story</a><a class="delete-link" href="{% url 'blog:delete' post.pk %}">Delete</a></div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="article-rule"></div>
+  <div class="article-body">{{ post.body|linebreaks }}</div>
+  <div class="article-end"><span>✳</span><p>Thanks for reading. Keep sharing what matters.</p></div>
+</article>
+{% endblock %}

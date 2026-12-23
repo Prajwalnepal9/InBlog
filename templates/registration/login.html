@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Sign in — InBlog{% endblock %}
+{% block content %}
+<section class="auth-page container">
+  <div class="auth-aside">
+    <div class="eyebrow"><span class="eyebrow-line"></span> Welcome back</div>
+    <h1>Your next idea<br>is waiting.</h1>
+    <p>Pick up where you left off and keep the good thoughts coming.</p>
+    <div class="auth-quote">“The first draft is just you telling yourself the story.”<small>— Terry Pratchett</small></div>
+  </div>
+  <div class="auth-card">
+    <div class="eyebrow"><span class="eyebrow-line"></span> Sign in</div>
+    <h2>Good to see you.</h2>
+    <p class="form-intro">Enter your details to get back to InBlog.</p>
+    <form method="post" class="content-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="field-group">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% if field.field.widget.input_type == "password" %}
+            <div class="password-input-wrap">
+              {{ field }}
+              <button class="password-toggle" type="button" data-password-toggle aria-label="Show password" aria-controls="{{ field.id_for_label }}" aria-pressed="false">
+                <svg data-eye-show viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.7"/></svg>
+                <svg data-eye-hide viewBox="0 0 24 24" fill="none" aria-hidden="true" hidden><path d="m3 3 18 18M10.6 5.7A9.9 9.9 0 0 1 12 5.5c6.1 0 9.5 6.5 9.5 6.5a15 15 0 0 1-3.2 3.9M6.2 6.8C3.8 8.5 2.5 12 2.5 12s3.4 6.5 9.5 6.5c1.3 0 2.5-.3 3.5-.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          {% else %}
+            {{ field }}
+          {% endif %}
+          {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="button button-full" type="submit">Sign in <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="auth-switch">New to InBlog? <a href="{% url 'blog:signup' %}">Create an account</a></p>
+  </div>
+</section>
+{% endblock %}
