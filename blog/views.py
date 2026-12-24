@@ -23,7 +23,7 @@ from .forms import (
 )
 from .models import PasswordResetOTP, Post, PostLike
 
-OTP_EXPIRY = timedelta(minutes=10)
+OTP_EXPIRY = timedelta(minutes=5)
 OTP_MAX_ATTEMPTS = 5
 
 
@@ -86,7 +86,7 @@ def password_reset(request):
             )
             send_mail(
                 "Your InBlog password reset code",
-                f"Your password reset code is {otp}. It expires in 10 minutes.",
+                f"Your password reset code is {otp}. It expires in 5 minutes.",
                 settings.DEFAULT_FROM_EMAIL,
                 [user.email],
                 fail_silently=False,

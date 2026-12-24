@@ -47,6 +47,7 @@ class BlogWorkflowTests(TestCase):
         self.assertEqual(request_response.status_code, 200)
         self.assertContains(request_response, "a code is on its way")
         self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("expires in 5 minutes", mail.outbox[0].body)
         otp = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
 
         reset_response = self.client.post(
@@ -139,7 +140,7 @@ class BlogWorkflowTests(TestCase):
         )
         otp_record = PasswordResetOTP.objects.get(user=self.author)
         PasswordResetOTP.objects.filter(pk=otp_record.pk).update(
-            created_at=timezone.now() - timedelta(minutes=11)
+            created_at=timezone.now() - timedelta(minutes=6)
         )
 
         response = self.client.post(

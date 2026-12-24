@@ -28,4 +28,4 @@ EMAIL_HOST_USER=your-address@gmail.com
 EMAIL_HOST_PASSWORD=your-google-app-password
 ```
 
-Use a Google app password when required by your account, and keep credentials out of source control. For local development without SMTP credentials, add `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to `.env` to print reset codes in the runserver console. Reset codes expire after 10 minutes and are limited to five attempts.
+Use a Google app password when required by your account, and keep credentials out of source control. For local development without SMTP credentials, add `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to `.env` to print reset codes in the runserver console. Reset codes expire after five minutes and are limited to five attempts.
