@@ -1,10 +1,13 @@
 from django.urls import path
 
+from . import api
 from . import views
 
 app_name = "blog"
 
 urlpatterns = [
+    path("api/posts/", api.post_list, name="api_posts"),
+    path("api/posts/<int:pk>/", api.post_detail, name="api_post"),
     path("", views.home, name="home"),
     path("signup/", views.signup, name="signup"),
     path("password-reset/", views.password_reset, name="password_reset"),

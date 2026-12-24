@@ -18,6 +18,10 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Django creates the local da
 
 The project is configured for local development (`DEBUG=True`). Before public deployment, set a private `SECRET_KEY`, disable debug mode, configure allowed hosts and HTTPS, and use an appropriate production database and static-file server.
 
+## Posts API
+
+The JSON API exposes `GET /api/posts/` to list posts and `GET /api/posts/<id>/` to retrieve one. Authenticated users can `POST` to the collection to create posts and `PUT`, `PATCH`, or `DELETE` their own posts. Create and update requests must use `Content-Type: application/json`; create/update fields are `title`, `excerpt`, and `body`, and the existing 500-word minimum applies. Reads are public. Writes use the site's Django session authentication and CSRF protection.
+
 ## Password reset email
 
 Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Create an ignored `.env` file in the project root with one `KEY=value` entry per line (use `=`, not `:`; do not include Markdown fences):

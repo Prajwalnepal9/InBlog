@@ -242,6 +242,89 @@ class BlogWorkflowTests(TestCase):
         self.assertIn(post.get_absolute_url(), response.url)
         self.assertFalse(PostLike.objects.filter(post=post).exists())
 
+    def test_api_lists_and_returns_post_details(self):
+        post = Post.objects.create(
+            title="API story",
+            body="A story for the API.",
+            author=self.author,
+        )
+
+        list_response = self.client.get(reverse("blog:api_posts"))
+        detail_response = self.client.get(reverse("blog:api_post", args=[post.pk]))
+
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(list_response.json()[0]["title"], "API story")
+        self.assertEqual(detail_response.status_code, 200)
+        self.assertEqual(detail_response.json()["author"], self.author.username)
+
+    def test_api_requires_authentication_and_validates_post_creation(self):
+        url = reverse("blog:api_posts")
+        data = {"title": "New story", "excerpt": "", "body": "word " * 500}
+
+        unauthenticated_response = self.client.post(
+            url,
+            data=data,
+            content_type="application/json",
+        )
+        self.assertEqual(unauthenticated_response.status_code, 401)
+
+        self.client.force_login(self.reader)
+        invalid_response = self.client.post(
+            url,
+            data={**data, "body": "too short"},
+            content_type="application/json",
+        )
+        self.assertEqual(invalid_response.status_code, 400)
+        self.assertIn("body", invalid_response.json()["errors"])
+
+        response = self.client.post(url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        post = Post.objects.get(title="New story")
+        self.assertEqual(post.author, self.reader)
+
+    def test_api_updates_and_deletes_only_the_post_owner_can_manage(self):
+        post = Post.objects.create(
+            title="Original story",
+            body="word " * 500,
+            author=self.author,
+        )
+        url = reverse("blog:api_post", args=[post.pk])
+        self.client.force_login(self.reader)
+
+        forbidden_response = self.client.patch(
+            url,
+            data={"title": "Changed"},
+            content_type="application/json",
+        )
+        self.assertEqual(forbidden_response.status_code, 403)
+
+        self.client.force_login(self.author)
+        update_response = self.client.patch(
+            url,
+            data={"title": "Updated story"},
+            content_type="application/json",
+        )
+        self.assertEqual(update_response.status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual(post.title, "Updated story")
+
+        delete_response = self.client.delete(url)
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(Post.objects.filter(pk=post.pk).exists())
+
+    def test_api_rejects_malformed_and_non_object_json(self):
+        self.client.force_login(self.author)
+        url = reverse("blog:api_posts")
+
+        for body in ("{", "[]"):
+            with self.subTest(body=body):
+                response = self.client.post(
+                    url,
+                    data=body,
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 400)
+
     def test_other_users_can_comment_on_a_post(self):
         post = Post.objects.create(title="A story", body="Story", author=self.author)
         self.client.force_login(self.reader)
