@@ -23,6 +23,7 @@ The project is configured for local development (`DEBUG=True`). Before public de
 Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Create an ignored `.env` file in the project root with one `KEY=value` entry per line:
 
 ```dotenv
+EMAIL_PORT=587
 EMAIL_HOST_USER=your-address@gmail.com
 EMAIL_HOST_PASSWORD=your-google-app-password
 ```
