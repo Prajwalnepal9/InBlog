@@ -20,7 +20,7 @@ The project is configured for local development (`DEBUG=True`). Before public de
 
 ## Password reset email
 
-Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Create an ignored `.env` file in the project root with one `KEY=value` entry per line:
+Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Create an ignored `.env` file in the project root with one `KEY=value` entry per line (use `=`, not `:`; do not include Markdown fences):
 
 ```dotenv
 EMAIL_PORT=587
