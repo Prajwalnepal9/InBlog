@@ -35,6 +35,7 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="button button-full" type="submit">Sign in <span aria-hidden="true">→</span></button>
     </form>
+    <p class="auth-switch"><a href="{% url 'blog:password_reset' %}">Forgot your password?</a></p>
     <p class="auth-switch">New to InBlog? <a href="{% url 'blog:signup' %}">Create an account</a></p>
   </div>
 </section>
