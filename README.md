@@ -20,4 +20,4 @@ The project is configured for local development (`DEBUG=True`). Before public de
 
 ## Password reset email
 
-Password reset email uses the Gmail SMTP relay (`smtp-relay.gmail.com`) over TLS on port 587. Set `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in the environment before starting Django; optionally set `DEFAULT_FROM_EMAIL`. Keep credentials out of source control. For local development without SMTP credentials, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to print reset codes in the runserver console. Reset codes expire after 10 minutes and are limited to five attempts.
+Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Set `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` in the environment before starting Django; use a Google app password when required by your account. Optionally set `DEFAULT_FROM_EMAIL`. Keep credentials out of source control. For local development without SMTP credentials, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to print reset codes in the runserver console. Reset codes expire after 10 minutes and are limited to five attempts.
