@@ -1,13 +1,85 @@
 from django.urls import path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from . import api
 from . import views
 
 app_name = "blog"
 
+api_v1_patterns = [
+    path(
+        "api/<str:version>/auth/token/",
+        api.ThrottledObtainAuthToken.as_view(),
+        name="api_token",
+    ),
+    path(
+        "api/<str:version>/auth/logout/",
+        api.token_logout,
+        name="api_logout",
+    ),
+    path(
+        "api/<str:version>/bookmarks/",
+        api.bookmarked_posts,
+        name="api_v1_bookmarks",
+    ),
+    path("api/<str:version>/posts/", api.post_list, name="api_v1_posts"),
+    path("api/<str:version>/posts/<int:pk>/", api.post_detail, name="api_v1_post"),
+    path(
+        "api/<str:version>/posts/<int:pk>/comments/",
+        api.post_comments,
+        name="api_v1_post_comments",
+    ),
+    path(
+        "api/<str:version>/comments/<int:pk>/",
+        api.comment_detail,
+        name="api_v1_comment",
+    ),
+    path(
+        "api/<str:version>/posts/<int:pk>/like/",
+        api.post_like,
+        name="api_v1_post_like",
+    ),
+    path(
+        "api/<str:version>/posts/<int:pk>/bookmark/",
+        api.post_bookmark,
+        name="api_v1_post_bookmark",
+    ),
+]
+
 urlpatterns = [
-    path("api/posts/", api.post_list, name="api_posts"),
-    path("api/posts/<int:pk>/", api.post_detail, name="api_post"),
+    path(
+        "api/schema/",
+        SpectacularAPIView.as_view(api_version="v1", patterns=api_v1_patterns),
+        name="api_schema",
+    ),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="blog:api_schema"),
+        name="api_docs",
+    ),
+    *api_v1_patterns,
+    # Keep the original paths available while clients migrate to /api/v1/.
+    path("api/posts/", api.legacy_endpoint(api.post_list), name="api_posts"),
+    path(
+        "api/posts/<int:pk>/",
+        api.legacy_endpoint(api.post_detail),
+        name="api_post",
+    ),
+    path(
+        "api/posts/<int:pk>/comments/",
+        api.legacy_endpoint(api.post_comments),
+        name="api_post_comments",
+    ),
+    path(
+        "api/comments/<int:pk>/",
+        api.legacy_endpoint(api.comment_detail),
+        name="api_comment",
+    ),
+    path(
+        "api/posts/<int:pk>/like/",
+        api.legacy_endpoint(api.post_like),
+        name="api_post_like",
+    ),
     path("", views.home, name="home"),
     path("signup/", views.signup, name="signup"),
     path("password-reset/", views.password_reset, name="password_reset"),

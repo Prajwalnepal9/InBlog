@@ -20,7 +20,23 @@ The project is configured for local development (`DEBUG=True`). Before public de
 
 ## Posts API
 
-The JSON API exposes `GET /api/posts/` to list posts and `GET /api/posts/<id>/` to retrieve one. Authenticated users can `POST` to the collection to create posts and `PUT`, `PATCH`, or `DELETE` their own posts. Create and update requests must use `Content-Type: application/json`; create/update fields are `title`, `excerpt`, and `body`, and the existing 500-word minimum applies. Reads are public. Writes use the site's Django session authentication and CSRF protection.
+Use the versioned `/api/v1/` routes for new clients. The original `/api/` routes remain available for compatibility. OpenAPI JSON is available at `/api/schema/`, with interactive Swagger UI at `/api/docs/`.
+
+Obtain an API token by sending `POST /api/v1/auth/token/` with a JSON body containing `username` and `password`. Send it on later requests in the `Authorization: Token <token>` header. Revoke it with `POST /api/v1/auth/logout/`. The built-in token is shared by all clients for that account and remains valid until logout or password reset; keep it private and use HTTPS outside local development. Browser clients can continue using session authentication and CSRF protection.
+
+Anonymous requests are limited to 100 per hour, authenticated requests to 1,000 per hour, and token login attempts to 5 per minute per IP address. These limits use Django's configured cache; production deployments with multiple workers should use a shared cache.
+
+The API exposes `GET /api/v1/posts/` to list posts and `GET /api/v1/posts/<id>/` to retrieve one. Authenticated users can `POST` to the collection to create posts and `PUT`, `PATCH`, or `DELETE` their own posts. Create and update requests must use `Content-Type: application/json`; create/update fields are `title`, `excerpt`, and `body`, and the existing 500-word minimum applies.
+
+Post responses include `like_count`, `comment_count`, `bookmark_count`, `is_liked`, and `is_bookmarked` (the last two are false for anonymous users). Post listing supports case-insensitive search across titles, excerpts, bodies, and author usernames with `?q=term`; filter by exact username with `?author=username`. Sort with `?sort=newest`, `?sort=oldest`, or `?sort=most_liked` (default: newest). Add `page` and/or `page_size` to receive a paginated response (`count`, `next`, `previous`, `page`, `page_size`, and `results`); page size must be between 1 and 100. Without pagination parameters, the list response remains an array.
+
+Comments are public to read with `GET /api/v1/posts/<id>/comments/`. Authenticated users can add comments there with `POST` and `{"body":"..."}`. Individual comments are readable at `/api/v1/comments/<id>/`; only their author can edit them with `PUT` or `PATCH`, or delete them with `DELETE`.
+
+Authenticated readers can like a post with `POST /api/v1/posts/<id>/like/` and unlike it with `DELETE` on the same endpoint. These operations are idempotent and return `liked` and `like_count`. Authors cannot like their own posts.
+
+Authenticated users can save or unsave posts with `POST` or `DELETE /api/v1/posts/<id>/bookmark/`. `GET /api/v1/bookmarks/` lists the current user's saved posts and supports the same optional pagination parameters. Bookmarking is idempotent, and users may bookmark their own posts.
+
+Reads are public. API errors use JSON with an `error` message; validation failures include an `errors` object with field details.
 
 ## Password reset email
 

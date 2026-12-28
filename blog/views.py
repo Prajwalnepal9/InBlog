@@ -13,6 +13,7 @@ from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from rest_framework.authtoken.models import Token
 
 from .forms import (
     PasswordResetOTPForm,
@@ -128,6 +129,7 @@ def password_reset_verify(request):
                 else:
                     user.set_password(form.cleaned_data["new_password1"])
                     user.save(update_fields=["password"])
+                    Token.objects.filter(user=user).delete()
                     otp_record.delete()
                     messages.success(
                         request, "Your password has been reset. You can now sign in."

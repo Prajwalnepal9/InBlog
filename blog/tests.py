@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 
@@ -7,8 +8,9 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
 
-from .models import PasswordResetOTP, Post, PostComment, PostLike
+from .models import PasswordResetOTP, Post, PostBookmark, PostComment, PostLike
 
 User = get_user_model()
 
@@ -40,6 +42,7 @@ class BlogWorkflowTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_reset_sends_otp_and_resets_password(self):
+        Token.objects.create(user=self.author)
         request_response = self.client.post(
             reverse("blog:password_reset"),
             {"email": self.author.email},
@@ -64,6 +67,7 @@ class BlogWorkflowTests(TestCase):
         self.author.refresh_from_db()
         self.assertTrue(self.author.check_password("A-different-secure-password-91!"))
         self.assertFalse(PasswordResetOTP.objects.filter(user=self.author).exists())
+        self.assertFalse(Token.objects.filter(user=self.author).exists())
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_unknown_email_receives_generic_reset_response_without_email(self):
@@ -256,6 +260,324 @@ class BlogWorkflowTests(TestCase):
         self.assertEqual(list_response.json()[0]["title"], "API story")
         self.assertEqual(detail_response.status_code, 200)
         self.assertEqual(detail_response.json()["author"], self.author.username)
+        self.assertEqual(detail_response.json()["like_count"], 0)
+        self.assertEqual(detail_response.json()["comment_count"], 0)
+        self.assertEqual(detail_response.json()["bookmark_count"], 0)
+        self.assertFalse(detail_response.json()["is_liked"])
+        self.assertFalse(detail_response.json()["is_bookmarked"])
+
+    def test_api_post_engagement_and_sorting_filters(self):
+        first_post = Post.objects.create(
+            title="First story",
+            body="Story",
+            author=self.author,
+        )
+        popular_post = Post.objects.create(
+            title="Popular story",
+            body="Story",
+            author=self.author,
+        )
+        PostLike.objects.create(post=popular_post, user=self.reader)
+        PostComment.objects.create(
+            post=popular_post,
+            author=self.reader,
+            body="A comment.",
+        )
+
+        self.client.force_login(self.reader)
+        response = self.client.get(
+            reverse("blog:api_posts"),
+            {"sort": "most_liked"},
+        )
+        results = response.json()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(results[0]["id"], popular_post.pk)
+        self.assertTrue(results[0]["is_liked"])
+        self.assertEqual(results[0]["like_count"], 1)
+        self.assertEqual(results[0]["comment_count"], 1)
+        self.assertFalse(results[1]["is_liked"])
+        self.assertEqual(results[1]["id"], first_post.pk)
+
+        oldest_response = self.client.get(
+            reverse("blog:api_posts"),
+            {"sort": "oldest", "author": self.author.username},
+        )
+        self.assertEqual(oldest_response.json()[0]["id"], first_post.pk)
+        self.assertEqual(len(oldest_response.json()), 2)
+
+        invalid_sort_response = self.client.get(
+            reverse("blog:api_posts"),
+            {"sort": "random"},
+        )
+        self.assertEqual(invalid_sort_response.status_code, 400)
+        self.assertIn("error", invalid_sort_response.json())
+
+    def test_api_search_and_pagination(self):
+        for title in ("Django API one", "Django API two", "Unrelated story"):
+            Post.objects.create(title=title, body="Story", author=self.author)
+
+        search_response = self.client.get(
+            reverse("blog:api_posts"),
+            {"q": "django"},
+        )
+        self.assertEqual(search_response.status_code, 200)
+        self.assertEqual(len(search_response.json()), 2)
+
+        page_response = self.client.get(
+            reverse("blog:api_posts"),
+            {"q": "django", "page": 1, "page_size": 1},
+        )
+        page_data = page_response.json()
+        self.assertEqual(page_response.status_code, 200)
+        self.assertEqual(page_data["count"], 2)
+        self.assertEqual(len(page_data["results"]), 1)
+        self.assertIn("q=django", page_data["next"])
+
+        invalid_page_response = self.client.get(
+            reverse("blog:api_posts"),
+            {"page": "invalid"},
+        )
+        self.assertEqual(invalid_page_response.status_code, 400)
+        self.assertIn("error", invalid_page_response.json())
+
+    def test_api_comments_can_be_created_listed_and_deleted_by_their_author(self):
+        post = Post.objects.create(
+            title="Commentable story",
+            body="Story",
+            author=self.author,
+        )
+        comments_url = reverse("blog:api_post_comments", args=[post.pk])
+
+        unauthenticated_response = self.client.post(
+            comments_url,
+            data={"body": "A useful comment."},
+            content_type="application/json",
+        )
+        self.assertEqual(unauthenticated_response.status_code, 401)
+        self.assertIn("error", unauthenticated_response.json())
+
+        self.client.force_login(self.reader)
+        create_response = self.client.post(
+            comments_url,
+            data={"body": "A useful comment."},
+            content_type="application/json",
+        )
+        self.assertEqual(create_response.status_code, 201)
+        comment_id = create_response.json()["id"]
+
+        list_response = self.client.get(comments_url)
+        self.assertEqual(list_response.status_code, 200)
+        self.assertEqual(list_response.json()[0]["body"], "A useful comment.")
+        self.assertEqual(list_response.json()[0]["author"], self.reader.username)
+        comment_url = reverse("blog:api_comment", args=[comment_id])
+        update_response = self.client.patch(
+            comment_url,
+            data={"body": "An updated comment."},
+            content_type="application/json",
+        )
+        self.assertEqual(update_response.status_code, 200)
+        self.assertEqual(update_response.json()["body"], "An updated comment.")
+        self.assertEqual(self.client.get(comment_url).json()["id"], comment_id)
+
+        self.client.force_login(self.author)
+        forbidden_response = self.client.delete(
+            comment_url
+        )
+        self.assertEqual(forbidden_response.status_code, 403)
+
+        self.client.force_login(self.reader)
+        delete_response = self.client.delete(comment_url)
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertEqual(self.client.get(comments_url).json(), [])
+
+    def test_api_likes_are_idempotent_and_cannot_be_added_to_own_post(self):
+        post = Post.objects.create(
+            title="Likeable story",
+            body="Story",
+            author=self.author,
+        )
+        like_url = reverse("blog:api_post_like", args=[post.pk])
+
+        unauthenticated_response = self.client.post(like_url)
+        self.assertEqual(unauthenticated_response.status_code, 401)
+
+        self.client.force_login(self.author)
+        own_like_response = self.client.post(like_url)
+        self.assertEqual(own_like_response.status_code, 403)
+
+        self.client.force_login(self.reader)
+        first_like = self.client.post(like_url)
+        repeated_like = self.client.post(like_url)
+        self.assertEqual(first_like.json(), {"liked": True, "like_count": 1})
+        self.assertEqual(repeated_like.json(), {"liked": True, "like_count": 1})
+
+        first_unlike = self.client.delete(like_url)
+        repeated_unlike = self.client.delete(like_url)
+        self.assertEqual(first_unlike.json(), {"liked": False, "like_count": 0})
+        self.assertEqual(repeated_unlike.json(), {"liked": False, "like_count": 0})
+
+    def test_api_bookmarks_are_idempotent_and_saved_posts_are_private(self):
+        first_post = Post.objects.create(
+            title="First bookmark",
+            body="Story",
+            author=self.author,
+        )
+        second_post = Post.objects.create(
+            title="Second bookmark",
+            body="Story",
+            author=self.author,
+        )
+        bookmarks_url = reverse("blog:api_v1_bookmarks", kwargs={"version": "v1"})
+        first_bookmark_url = reverse(
+            "blog:api_v1_post_bookmark",
+            kwargs={"version": "v1", "pk": first_post.pk},
+        )
+        second_bookmark_url = reverse(
+            "blog:api_v1_post_bookmark",
+            kwargs={"version": "v1", "pk": second_post.pk},
+        )
+
+        self.assertEqual(self.client.get(bookmarks_url).status_code, 401)
+        self.assertEqual(self.client.post(first_bookmark_url).status_code, 401)
+
+        self.client.force_login(self.reader)
+        first_save = self.client.post(first_bookmark_url)
+        repeated_save = self.client.post(first_bookmark_url)
+        self.assertEqual(first_save.json(), {"bookmarked": True, "bookmark_count": 1})
+        self.assertEqual(repeated_save.json(), {"bookmarked": True, "bookmark_count": 1})
+        self.client.post(second_bookmark_url)
+
+        saved_posts = self.client.get(
+            bookmarks_url,
+            {"page": 1, "page_size": 1},
+        ).json()
+        self.assertEqual(saved_posts["count"], 2)
+        self.assertEqual(saved_posts["results"][0]["id"], second_post.pk)
+        self.assertTrue(saved_posts["results"][0]["is_bookmarked"])
+
+        detail_url = reverse(
+            "blog:api_v1_post",
+            kwargs={"version": "v1", "pk": first_post.pk},
+        )
+        self.assertTrue(self.client.get(detail_url).json()["is_bookmarked"])
+
+        self.client.force_login(self.author)
+        self.assertEqual(self.client.get(bookmarks_url).json(), [])
+        own_post_bookmark = self.client.post(first_bookmark_url)
+        self.assertEqual(
+            own_post_bookmark.json(),
+            {"bookmarked": True, "bookmark_count": 2},
+        )
+
+        self.client.force_login(self.reader)
+        first_remove = self.client.delete(first_bookmark_url)
+        repeated_remove = self.client.delete(first_bookmark_url)
+        self.assertEqual(first_remove.json(), {"bookmarked": False, "bookmark_count": 1})
+        self.assertEqual(
+            repeated_remove.json(),
+            {"bookmarked": False, "bookmark_count": 1},
+        )
+        self.assertEqual(
+            list(PostBookmark.objects.filter(user=self.reader).values_list("post_id", flat=True)),
+            [second_post.pk],
+        )
+
+    def test_versioned_token_authentication_and_revocation(self):
+        token_response = self.client.post(
+            reverse("blog:api_token", kwargs={"version": "v1"}),
+            data={
+                "username": self.reader.username,
+                "password": "Another-secure-test-password-42!",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(token_response.status_code, 200)
+        token = token_response.json()["token"]
+        api_url = reverse("blog:api_v1_posts", kwargs={"version": "v1"})
+        data = {"title": "Token story", "excerpt": "", "body": "word " * 500}
+
+        create_response = self.client.post(
+            api_url,
+            data=data,
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {token}",
+        )
+        self.assertEqual(create_response.status_code, 201)
+        self.assertEqual(Post.objects.get(title="Token story").author, self.reader)
+
+        logout_response = self.client.post(
+            reverse("blog:api_logout", kwargs={"version": "v1"}),
+            HTTP_AUTHORIZATION=f"Token {token}",
+        )
+        self.assertEqual(logout_response.status_code, 204)
+        revoked_response = self.client.post(
+            api_url,
+            data={**data, "title": "Revoked token story"},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {token}",
+        )
+        self.assertEqual(revoked_response.status_code, 401)
+        self.assertFalse(Post.objects.filter(title="Revoked token story").exists())
+
+    def test_openapi_schema_and_docs_are_available_for_v1(self):
+        schema_response = self.client.get(
+            reverse("blog:api_schema"),
+            HTTP_ACCEPT="application/vnd.oai.openapi+json",
+        )
+        self.assertEqual(schema_response.status_code, 200)
+        schema = json.loads(schema_response.content)
+        self.assertIn("/api/v1/posts/", schema["paths"])
+        self.assertIn("/api/v1/bookmarks/", schema["paths"])
+        self.assertIn("/api/v1/posts/{id}/bookmark/", schema["paths"])
+        self.assertNotIn("/api/posts/", schema["paths"])
+        token_operation = schema["paths"]["/api/v1/auth/token/"]["post"]
+        self.assertNotIn("security", token_operation)
+        logout_security = schema["paths"]["/api/v1/auth/logout/"]["post"]["security"]
+        self.assertEqual(logout_security, [{"tokenAuth": []}])
+        post_security = schema["paths"]["/api/v1/posts/"]["post"]["security"]
+        self.assertEqual(
+            post_security,
+            [{"tokenAuth": []}, {"cookieAuth": []}],
+        )
+
+        docs_response = self.client.get(reverse("blog:api_docs"))
+        self.assertEqual(docs_response.status_code, 200)
+        self.assertContains(docs_response, "SwaggerUIBundle")
+
+        unsupported_version_response = self.client.get("/api/v2/posts/")
+        self.assertEqual(unsupported_version_response.status_code, 404)
+        self.assertIn("error", unsupported_version_response.json())
+
+    def test_anonymous_api_requests_are_throttled(self):
+        url = reverse("blog:api_v1_posts", kwargs={"version": "v1"})
+        for _ in range(100):
+            response = self.client.get(url, REMOTE_ADDR="198.51.100.42")
+            self.assertEqual(response.status_code, 200)
+
+        throttled_response = self.client.get(url, REMOTE_ADDR="198.51.100.42")
+        self.assertEqual(throttled_response.status_code, 429)
+        self.assertIn("error", throttled_response.json())
+        self.assertIn("Retry-After", throttled_response)
+
+    def test_token_login_attempts_are_throttled(self):
+        url = reverse("blog:api_token", kwargs={"version": "v1"})
+        for _ in range(5):
+            response = self.client.post(
+                url,
+                data={"username": "unknown", "password": "invalid"},
+                content_type="application/json",
+                REMOTE_ADDR="198.51.100.43",
+            )
+            self.assertEqual(response.status_code, 400)
+
+        throttled_response = self.client.post(
+            url,
+            data={"username": "unknown", "password": "invalid"},
+            content_type="application/json",
+            REMOTE_ADDR="198.51.100.43",
+        )
+        self.assertEqual(throttled_response.status_code, 429)
+        self.assertIn("error", throttled_response.json())
 
     def test_api_requires_authentication_and_validates_post_creation(self):
         url = reverse("blog:api_posts")
@@ -275,6 +597,7 @@ class BlogWorkflowTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(invalid_response.status_code, 400)
+        self.assertEqual(invalid_response.json()["error"], "Validation failed.")
         self.assertIn("body", invalid_response.json()["errors"])
 
         response = self.client.post(url, data=data, content_type="application/json")
@@ -324,6 +647,13 @@ class BlogWorkflowTests(TestCase):
                     content_type="application/json",
                 )
                 self.assertEqual(response.status_code, 400)
+                self.assertIn("error", response.json())
+
+        method_response = self.client.put(url)
+        self.assertEqual(method_response.status_code, 405)
+        self.assertIn("GET", method_response["Allow"])
+        self.assertIn("POST", method_response["Allow"])
+        self.assertIn("error", method_response.json())
 
     def test_other_users_can_comment_on_a_post(self):
         post = Post.objects.create(title="A story", body="Story", author=self.author)
