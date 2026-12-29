@@ -1,9 +1,11 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.utils.text import slugify
 
-from .models import Category, Post, PostComment, Profile, Tag
+from .email_security import email_lookup_hash
+from .models import AccountEmail, Category, Post, PostComment, Profile, Tag
 
 
 class SignUpForm(UserCreationForm):
@@ -12,6 +14,12 @@ class SignUpForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("username", "email")
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip()
+        if AccountEmail.objects.filter(email_hash=email_lookup_hash(email)).exists():
+            raise ValidationError("An account with this email address already exists.")
+        return email
 
 
 class PasswordResetRequestForm(forms.Form):

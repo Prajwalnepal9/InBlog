@@ -128,6 +128,20 @@ class PasswordResetOTP(models.Model):
     attempts = models.PositiveSmallIntegerField(default=0)
 
 
+class AccountEmail(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="protected_email",
+    )
+    email_hash = models.CharField(max_length=64, db_index=True)
+    encrypted_email = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Protected email for user {self.user_id}"
+
+
 class Category(models.Model):
     name = models.CharField(max_length=80, unique=True)
     slug = models.SlugField(max_length=80, unique=True)

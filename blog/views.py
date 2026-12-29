@@ -24,6 +24,7 @@ from .forms import (
     ProfileForm,
     SignUpForm,
 )
+from .email_security import find_user_by_email, get_account_email
 from .models import (
     Category,
     Follow,
@@ -117,9 +118,8 @@ def password_reset(request):
     form = PasswordResetRequestForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
-        users = get_user_model().objects.filter(email__iexact=email)
-        if users.count() == 1:
-            user = users.get()
+        user = find_user_by_email(email)
+        if user:
             otp = f"{secrets.randbelow(1_000_000):06d}"
             PasswordResetOTP.objects.update_or_create(
                 user=user,
@@ -129,7 +129,7 @@ def password_reset(request):
                 "Your InBlog password reset code",
                 f"Your password reset code is {otp}. It expires in 5 minutes.",
                 settings.DEFAULT_FROM_EMAIL,
-                [user.email],
+                [get_account_email(user)],
                 fail_silently=False,
             )
         return render(
@@ -147,8 +147,7 @@ def password_reset_verify(request):
     form = PasswordResetOTPForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"]
-        users = get_user_model().objects.filter(email__iexact=email)
-        user = users.first() if users.count() == 1 else None
+        user = find_user_by_email(email)
         otp_record = (
             PasswordResetOTP.objects.filter(user=user).first() if user else None
         )

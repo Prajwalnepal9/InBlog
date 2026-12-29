@@ -3,14 +3,25 @@
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = "django-insecure-inblog-local-development-key-change-before-deployment"
-DEBUG = True
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY",
+    "django-insecure-inblog-local-development-key-change-before-deployment",
+)
+DEBUG = os.environ.get("DEBUG", "True").lower() in {"1", "true", "yes"}
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
+EMAIL_DATA_KEY = os.environ.get("EMAIL_DATA_KEY", "")
+if not DEBUG and not EMAIL_DATA_KEY:
+    raise ImproperlyConfigured("EMAIL_DATA_KEY must be set when DEBUG is disabled.")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -71,10 +82,10 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
     "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
     "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
-    "django.contrib.auth.hashers.Argon2PasswordHasher",
 ]
 
 LANGUAGE_CODE = "en-us"

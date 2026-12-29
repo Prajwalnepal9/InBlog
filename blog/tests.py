@@ -3,7 +3,7 @@ import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.hashers import identify_hasher
+from django.contrib.auth.hashers import identify_hasher, make_password
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -11,7 +11,9 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from .forms import PostForm
+from .email_security import email_lookup_hash, get_account_email
 from .models import (
+    AccountEmail,
     Category,
     PasswordResetOTP,
     Post,
@@ -25,9 +27,10 @@ User = get_user_model()
 
 class BlogWorkflowTests(TestCase):
     def setUp(self):
+        self.author_email = "author@example.com"
         self.author = User.objects.create_user(
             username="author",
-            email="author@example.com",
+            email=self.author_email,
             password="A-secure-test-password-42!",
         )
         self.reader = User.objects.create_user(
@@ -53,7 +56,7 @@ class BlogWorkflowTests(TestCase):
         Token.objects.create(user=self.author)
         request_response = self.client.post(
             reverse("blog:password_reset"),
-            {"email": self.author.email},
+            {"email": self.author_email},
         )
         self.assertEqual(request_response.status_code, 200)
         self.assertContains(request_response, "a code is on its way")
@@ -64,7 +67,7 @@ class BlogWorkflowTests(TestCase):
         reset_response = self.client.post(
             reverse("blog:password_reset_verify"),
             {
-                "email": self.author.email,
+                "email": self.author_email,
                 "otp": otp,
                 "new_password1": "A-different-secure-password-91!",
                 "new_password2": "A-different-secure-password-91!",
@@ -93,12 +96,12 @@ class BlogWorkflowTests(TestCase):
     def test_invalid_reset_code_increments_attempt_count(self):
         self.client.post(
             reverse("blog:password_reset"),
-            {"email": self.author.email},
+            {"email": self.author_email},
         )
         response = self.client.post(
             reverse("blog:password_reset_verify"),
             {
-                "email": self.author.email,
+                "email": self.author_email,
                 "otp": "000000",
                 "new_password1": "A-different-secure-password-91!",
                 "new_password2": "A-different-secure-password-91!",
@@ -113,7 +116,7 @@ class BlogWorkflowTests(TestCase):
             self.client.post(
                 reverse("blog:password_reset_verify"),
                 {
-                    "email": self.author.email,
+                    "email": self.author_email,
                     "otp": "000000",
                     "new_password1": "A-different-secure-password-91!",
                     "new_password2": "A-different-secure-password-91!",
@@ -125,14 +128,14 @@ class BlogWorkflowTests(TestCase):
     def test_valid_code_with_weak_password_shows_password_error(self):
         self.client.post(
             reverse("blog:password_reset"),
-            {"email": self.author.email},
+            {"email": self.author_email},
         )
         otp = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
 
         response = self.client.post(
             reverse("blog:password_reset_verify"),
             {
-                "email": self.author.email,
+                "email": self.author_email,
                 "otp": otp,
                 "new_password1": "short",
                 "new_password2": "short",
@@ -148,7 +151,7 @@ class BlogWorkflowTests(TestCase):
     def test_expired_reset_code_is_rejected_and_deleted(self):
         self.client.post(
             reverse("blog:password_reset"),
-            {"email": self.author.email},
+            {"email": self.author_email},
         )
         otp_record = PasswordResetOTP.objects.get(user=self.author)
         PasswordResetOTP.objects.filter(pk=otp_record.pk).update(
@@ -158,7 +161,7 @@ class BlogWorkflowTests(TestCase):
         response = self.client.post(
             reverse("blog:password_reset_verify"),
             {
-                "email": self.author.email,
+                "email": self.author_email,
                 "otp": re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1),
                 "new_password1": "A-different-secure-password-91!",
                 "new_password2": "A-different-secure-password-91!",
@@ -168,7 +171,7 @@ class BlogWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(PasswordResetOTP.objects.filter(user=self.author).exists())
 
-    def test_signup_creates_user_with_bcrypt_hash_and_logs_them_in(self):
+    def test_signup_uses_argon2_and_protects_the_email(self):
         response = self.client.post(
             reverse("blog:signup"),
             {
@@ -181,8 +184,51 @@ class BlogWorkflowTests(TestCase):
 
         self.assertRedirects(response, reverse("blog:home"))
         user = User.objects.get(username="newwriter")
-        self.assertEqual(identify_hasher(user.password).algorithm, "bcrypt_sha256")
+        self.assertEqual(identify_hasher(user.password).algorithm, "argon2")
+        self.assertEqual(user.email, "")
+        self.assertEqual(get_account_email(user), "writer@example.com")
         self.assertIn("_auth_user_id", self.client.session)
+
+    def test_existing_bcrypt_passwords_verify_and_upgrade_to_argon2(self):
+        self.author.password = make_password(
+            "A-secure-test-password-42!",
+            hasher="bcrypt_sha256",
+        )
+        self.author.save(update_fields=["password"])
+
+        self.assertTrue(self.author.check_password("A-secure-test-password-42!"))
+        self.author.refresh_from_db()
+        self.assertEqual(identify_hasher(self.author.password).algorithm, "argon2")
+
+    def test_account_email_is_encrypted_and_indexed_by_keyed_hash(self):
+        protected_email = AccountEmail.objects.get(user=self.author)
+
+        self.assertEqual(self.author.email, "")
+        self.assertNotIn(self.author_email, protected_email.encrypted_email)
+        self.assertEqual(
+            protected_email.email_hash,
+            email_lookup_hash(self.author_email),
+        )
+        self.assertEqual(
+            protected_email.email_hash,
+            email_lookup_hash("AUTHOR@EXAMPLE.COM"),
+        )
+        self.assertEqual(get_account_email(self.author), self.author_email)
+
+    def test_signup_rejects_an_email_already_attached_to_an_account(self):
+        response = self.client.post(
+            reverse("blog:signup"),
+            {
+                "username": "duplicateemail",
+                "email": self.author_email.upper(),
+                "password1": "A-new-secure-password-42!",
+                "password2": "A-new-secure-password-42!",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "An account with this email address already exists.")
+        self.assertFalse(User.objects.filter(username="duplicateemail").exists())
 
     def test_authenticated_author_can_create_and_edit_post(self):
         self.client.force_login(self.author)

@@ -1,6 +1,6 @@
 # InBlog
 
-InBlog is a Django blogging site with local SQLite storage, account registration and sign-in, and post creation, reading, editing, and deletion. Stories must be at least 500 words. Signed-in readers can like and comment on stories, and post editing and deletion are limited to the post's author. Passwords are stored using Django's BCrypt-SHA256 password hasher.
+InBlog is a Django blogging site with local SQLite storage, account registration and sign-in, and post creation, reading, editing, and deletion. Stories must be at least 500 words. Signed-in readers can like and comment on stories, and post editing and deletion are limited to the post's author. New passwords use Argon2; bcrypt-SHA256 remains enabled so existing password hashes can be verified and upgraded on successful sign-in. Email addresses are encrypted at rest and looked up using a keyed HMAC.
 
 ## Run locally
 
@@ -17,6 +17,8 @@ python manage.py runserver
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Django creates the local database at `db.sqlite3` when migrations are applied. Create an admin account with `python manage.py createsuperuser`; the admin site is at `/admin/`.
 
 The project is configured for local development (`DEBUG=True`). Before public deployment, set a private `SECRET_KEY`, disable debug mode, configure allowed hosts and HTTPS, and use an appropriate production database and static-file server.
+
+Set a stable, private `EMAIL_DATA_KEY` before migrating a production database. Generate one with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it in the environment; never commit it. Keep a secure backup and do not rotate it without re-encrypting stored email addresses. The migration encrypts existing user emails and clears the plaintext Django email field. Password reset depends on this key.
 
 ## Posts API
 
@@ -46,6 +48,7 @@ Password reset email uses Gmail SMTP (`smtp.gmail.com`) over TLS on port 587. Cr
 EMAIL_PORT=587
 EMAIL_HOST_USER=your-address@gmail.com
 EMAIL_HOST_PASSWORD=your-google-app-password
+EMAIL_DATA_KEY=your-generated-fernet-key
 ```
 
 Use a Google app password when required by your account, and keep credentials out of source control. For local development without SMTP credentials, add `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to `.env` to print reset codes in the runserver console. Reset codes expire after five minutes and are limited to five attempts.
