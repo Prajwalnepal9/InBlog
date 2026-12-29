@@ -9,7 +9,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
-from django.db.models import Count, F, Q
+from django.db.models import BooleanField, Count, Exists, F, OuterRef, Q, Value
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -44,6 +44,17 @@ OTP_EXPIRY = timedelta(minutes=5)
 OTP_MAX_ATTEMPTS = 5
 
 
+def posts_with_like_state(posts, user):
+    posts = posts.annotate(like_count=Count("likes", distinct=True))
+    if user.is_authenticated:
+        return posts.annotate(
+            is_liked=Exists(
+                PostLike.objects.filter(post_id=OuterRef("pk"), user_id=user.pk)
+            )
+        )
+    return posts.annotate(is_liked=Value(False, output_field=BooleanField()))
+
+
 def home(request):
     posts = Post.objects.filter(status=Post.Status.PUBLISHED).select_related("author")
     query = request.GET.get("q", "").strip()
@@ -57,6 +68,7 @@ def home(request):
             | Q(body__icontains=query)
             | Q(author__username__icontains=query)
         )
+    posts = posts_with_like_state(posts, request.user)
     categories = Category.objects.all()
     selected_category_name = (
         categories.filter(slug=category_slug).values_list("name", flat=True).first()
@@ -417,6 +429,7 @@ def following_feed(request):
             | Q(body__icontains=query)
             | Q(author__username__icontains=query)
         )
+    posts = posts_with_like_state(posts, request.user)
     return render(
         request,
         "blog/feed.html",

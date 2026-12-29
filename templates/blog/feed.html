@@ -52,6 +52,7 @@
               <span class="avatar">{{ featured.author.username|first|upper }}</span>
               <span><strong>{{ featured.author.username }}</strong><small>{% if featured.country %}Written in {{ featured.country.name }}{% else %}Author{% endif %}</small></span>
             </a>
+            {% include "blog/partials/like_button.html" with post=featured %}
             <a class="read-story-link" href="{{ featured.get_absolute_url }}">Read story <span aria-hidden="true">→</span></a>
           </div>
         </div>
@@ -75,6 +76,7 @@
             <p class="story-excerpt">{% if post.excerpt %}{{ post.excerpt }}{% else %}{{ post.body|truncatewords:28 }}{% endif %}</p>
             <div class="story-meta">
               <a class="story-author" href="{% url 'blog:profile' post.author.username %}"><span class="avatar">{{ post.author.username|first|upper }}</span><span><strong>{{ post.author.username }}</strong>{% if post.country %}<small class="story-country">{{ post.country.name }}</small>{% endif %}</span></a>
+              {% include "blog/partials/like_button.html" with post=post %}
               <a class="card-arrow" href="{{ post.get_absolute_url }}" aria-label="Read {{ post.title }}">↗</a>
             </div>
           </article>

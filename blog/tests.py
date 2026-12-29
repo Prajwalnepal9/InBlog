@@ -318,6 +318,21 @@ class BlogWorkflowTests(TestCase):
         self.assertContains(article_response, post.created_at.strftime("%d/%m/%Y"))
         self.assertContains(article_response, "Nepal")
 
+    def test_home_and_feed_show_like_state_and_count_on_story_cards(self):
+        post = Post.objects.create(title="Card story", body="Story", author=self.author)
+        PostLike.objects.create(post=post, user=self.reader)
+
+        anonymous_response = self.client.get(reverse("blog:home"))
+        self.assertContains(anonymous_response, "Sign in to like Card story")
+
+        self.client.force_login(self.reader)
+        for url in (reverse("blog:home"), reverse("blog:following_feed")):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, 'aria-label="Unlike Card story"')
+                self.assertContains(response, "<span>Liked</span>", html=True)
+                self.assertContains(response, '<span class="story-like-count">1</span>', html=True)
+
     def test_category_and_country_dropdowns_are_populated(self):
         self.assertGreaterEqual(Category.objects.count(), 10)
         country_choices = list(PostForm().fields["country"].choices)
