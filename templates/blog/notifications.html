@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Notifications — InBlog{% endblock %}
+{% block content %}
+<section class="container form-page">
+  <h1>Notifications</h1>
+  {% for item in notifications %}
+    <p>
+      <strong>{{ item.actor.username }}</strong>
+      {% if item.post %}<a href="{{ item.post.get_absolute_url }}">{{ item.notification_type }} on {{ item.post.title }}</a>{% else %}started following you{% endif %}
+    </p>
+  {% empty %}<p>No notifications yet.</p>{% endfor %}
+</section>
+{% endblock %}

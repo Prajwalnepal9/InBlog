@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Edit comment — InBlog{% endblock %}
+{% block content %}
+<section class="container form-page">
+  <h1>Edit comment</h1>
+  <form class="content-form" method="post">{% csrf_token %}{{ form.as_p }}<button class="button" type="submit">Save</button></form>
+</section>
+{% endblock %}

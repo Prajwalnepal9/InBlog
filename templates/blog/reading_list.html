@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Reading list — InBlog{% endblock %}
+{% block content %}
+<section class="container form-page">
+  <h1>Reading list</h1>
+  {% for post in posts %}<article class="story-card"><h3><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h3></article>{% empty %}<p>No saved stories yet.</p>{% endfor %}
+</section>
+{% endblock %}

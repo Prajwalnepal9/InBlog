@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Your feed — InBlog{% endblock %}
+{% block content %}
+<section class="feed-page container">
+  <header class="feed-heading">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-line"></span> Curated for you</div>
+      <h1>Your reading list,<br><em>in good company.</em></h1>
+      {% if has_following %}
+        <p>The latest ideas and stories from the writers you follow.</p>
+      {% else %}
+        <p>Follow writers to shape your feed. Until then, here are the latest stories from the community.</p>
+      {% endif %}
+    </div>
+    <a class="button button-outline button-small feed-write-link" href="{% url 'blog:home' %}">Discover writers <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <form class="feed-toolbar" method="get" action="{% url 'blog:following_feed' %}">
+    <label class="feed-search">
+      <span class="sr-only">Search your feed</span>
+      <input type="search" name="q" value="{{ query }}" placeholder="Search stories or writers">
+    </label>
+    <label class="feed-category">
+      <span>Browse by topic</span>
+      <select name="category">
+        <option value="">All categories</option>
+        {% for category in categories %}
+          <option value="{{ category.slug }}" {% if selected_category == category.slug %}selected{% endif %}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="button button-small" type="submit">Filter stories <span aria-hidden="true">→</span></button>
+  </form>
+
+  {% if posts %}
+    {% with featured=posts.0 %}
+      <article class="featured-story feed-featured">
+        <a class="featured-story-image" href="{{ featured.get_absolute_url }}" aria-label="Read {{ featured.title }}">
+          {% if featured.featured_image %}<img src="{{ featured.featured_image.url }}" alt="">{% else %}<span class="featured-image-placeholder" aria-hidden="true"><span>In.</span></span>{% endif %}
+          <span class="featured-image-label">{% if has_following %}From your network{% else %}Latest story{% endif %}</span>
+        </a>
+        <div class="featured-story-copy">
+          <div class="story-kicker">
+            {% if featured.category %}<a href="{% url 'blog:category' featured.category.slug %}">{{ featured.category.name }}</a>{% else %}<span>Community</span>{% endif %}
+            <span class="kicker-divider"></span>
+            <time datetime="{{ featured.created_at|date:'c' }}">{{ featured.created_at|date:"d/m/Y" }}</time>
+          </div>
+          <h2><a href="{{ featured.get_absolute_url }}">{{ featured.title }}</a></h2>
+          <p>{% if featured.excerpt %}{{ featured.excerpt }}{% else %}{{ featured.body|truncatewords:34 }}{% endif %}</p>
+          <div class="featured-story-footer">
+            <a class="author-byline" href="{% url 'blog:profile' featured.author.username %}">
+              <span class="avatar">{{ featured.author.username|first|upper }}</span>
+              <span><strong>{{ featured.author.username }}</strong><small>{% if featured.country %}Written in {{ featured.country.name }}{% else %}Author{% endif %}</small></span>
+            </a>
+            <a class="read-story-link" href="{{ featured.get_absolute_url }}">Read story <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </article>
+    {% endwith %}
+
+    {% if posts|length > 1 %}
+      <div class="latest-heading">
+        <div><span class="eyebrow-line"></span><h2>Keep exploring</h2></div>
+        <span class="latest-caption">More stories, selected for you</span>
+      </div>
+      <div class="story-grid feed-grid">
+        {% for post in posts|slice:"1:" %}
+          <article class="story-card">
+            {% if post.featured_image %}<a class="story-card-image-link" href="{{ post.get_absolute_url }}"><img class="story-card-image" src="{{ post.featured_image.url }}" alt=""></a>{% endif %}
+            <div class="story-topline">
+              {% if post.category %}<a class="story-category" href="{% url 'blog:category' post.category.slug %}">{{ post.category.name }}</a>{% else %}<span class="story-category">Community</span>{% endif %}
+              <time class="story-date" datetime="{{ post.created_at|date:'c' }}">{{ post.created_at|date:"d/m/Y" }}</time>
+            </div>
+            <h3><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h3>
+            <p class="story-excerpt">{% if post.excerpt %}{{ post.excerpt }}{% else %}{{ post.body|truncatewords:28 }}{% endif %}</p>
+            <div class="story-meta">
+              <a class="story-author" href="{% url 'blog:profile' post.author.username %}"><span class="avatar">{{ post.author.username|first|upper }}</span><span><strong>{{ post.author.username }}</strong>{% if post.country %}<small class="story-country">{{ post.country.name }}</small>{% endif %}</span></a>
+              <a class="card-arrow" href="{{ post.get_absolute_url }}" aria-label="Read {{ post.title }}">↗</a>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% else %}
+    <div class="empty-state">
+      <span class="empty-icon">✳</span>
+      <h3>No stories match this view</h3>
+      <p>Try another topic or search, or explore the latest from the community.</p>
+      <a class="text-link" href="{% url 'blog:home' %}">Explore all stories →</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

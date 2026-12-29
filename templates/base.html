@@ -5,6 +5,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f5f0">
+  <meta name="description" content="{% block description %}InBlog is a community for thoughtful stories and ideas.{% endblock %}">
+  <meta property="og:site_name" content="InBlog">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+  <meta property="og:title" content="{% block og_title %}InBlog — ideas worth sharing{% endblock %}">
+  <meta property="og:description" content="{% block og_description %}Thoughtful stories, fresh perspectives, and ideas worth sharing.{% endblock %}">
+  {% block og_image %}{% endblock %}
+  <link rel="canonical" href="{% block canonical_url %}{{ request.build_absolute_uri }}{% endblock %}">
   <title>{% block title %}InBlog — ideas worth sharing{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,19 +21,21 @@
 <body>
   <header class="site-header">
     <nav class="nav container" aria-label="Main navigation">
-      <a class="brand" href="{% url 'blog:home' %}"><span class="brand-mark">i</span> InBlog<span class="brand-period">.</span></a>
+      <a class="brand" href="{% url 'blog:home' %}" aria-label="InBlog home"><span class="brand-mark">i</span><span>InBlog<span class="brand-period">.</span></span></a>
       <div class="nav-links">
         <a class="nav-link" href="{% url 'blog:home' %}">Explore</a>
         {% if user.is_authenticated %}
           <a class="nav-link" href="{% url 'blog:create' %}">Write</a>
-          <span class="nav-user">Hi, {{ user.username }}</span>
+          <a class="nav-link" href="{% url 'blog:following_feed' %}">Feed</a>
+          <a class="nav-link nav-quiet-link" href="{% url 'blog:reading_list' %}">Saved</a>
+          <a class="nav-user" href="{% url 'blog:profile' user.username %}"><span class="nav-avatar">{{ user.username|first|upper }}</span>{{ user.username }}</a>
           <form class="inline-form" action="{% url 'logout' %}" method="post">
             {% csrf_token %}
             <button class="nav-link nav-button" type="submit">Sign out</button>
           </form>
         {% else %}
           <a class="nav-link" href="{% url 'login' %}">Sign in</a>
-          <a class="button button-small" href="{% url 'blog:signup' %}">Join InBlog</a>
+          <a class="button button-small nav-cta" href="{% url 'blog:signup' %}">Start reading <span aria-hidden="true">↗</span></a>
         {% endif %}
       </div>
     </nav>
@@ -41,8 +50,15 @@
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">
-      <a class="brand footer-brand" href="{% url 'blog:home' %}"><span class="brand-mark">i</span> InBlog<span class="brand-period">.</span></a>
-      <span>A little space for big ideas.</span>
+      <div class="footer-brand-block">
+        <a class="brand footer-brand" href="{% url 'blog:home' %}"><span class="brand-mark">i</span><span>InBlog<span class="brand-period">.</span></span></a>
+        <span>A little space for big ideas.</span>
+      </div>
+      <div class="footer-links">
+        <a href="{% url 'blog:home' %}">Explore stories</a>
+        {% if user.is_authenticated %}<a href="{% url 'blog:following_feed' %}">Your feed</a><a href="{% url 'blog:profile' user.username %}">Your profile</a>{% else %}<a href="{% url 'blog:signup' %}">Join the community</a>{% endif %}
+      </div>
+      <span class="footer-copyright">© {% now "Y" %} InBlog</span>
     </div>
   </footer>
   <script src="{% static 'js/password-toggle.js' %}" defer></script>

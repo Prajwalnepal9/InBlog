@@ -1,8 +1,9 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
+from django.utils.text import slugify
 
-from .models import Post, PostComment
+from .models import Category, Post, PostComment, Profile, Tag
 
 
 class SignUpForm(UserCreationForm):
@@ -46,22 +47,84 @@ class PasswordResetOTPForm(forms.Form):
 
 
 class PostForm(forms.ModelForm):
+    tags = forms.CharField(required=False, help_text="Separate tags with commas.")
+
     class Meta:
         model = Post
-        fields = ("title", "excerpt", "body")
-        help_texts = {"body": "Your story must be at least 500 words."}
+        fields = (
+            "title",
+            "excerpt",
+            "country",
+            "body",
+            "status",
+            "category",
+            "tags",
+            "featured_image",
+            "meta_description",
+            "canonical_url",
+        )
+        help_texts = {
+            "body": "Published stories must contain at least 500 words.",
+            "meta_description": "Optional SEO summary (maximum 160 characters).",
+        }
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "Give your story a title"}),
-            "excerpt": forms.Textarea(
-                attrs={
-                    "placeholder": "A short preview of your post (optional)",
-                    "rows": 2,
-                }
-            ),
-            "body": forms.Textarea(
-                attrs={"placeholder": "Write something worth sharing...", "rows": 12}
-            ),
+            "excerpt": forms.Textarea(attrs={"placeholder": "A short preview of your post (optional)", "rows": 2}),
+            "body": forms.Textarea(attrs={"placeholder": "Write something worth sharing...", "rows": 12}),
+            "status": forms.Select(attrs={"class": "select-control"}),
+            "category": forms.Select(attrs={"class": "select-control"}),
+            "country": forms.Select(attrs={"class": "select-control"}),
+            "tags": forms.TextInput(attrs={"placeholder": "django, python, life"}),
+            "featured_image": forms.ClearableFileInput(attrs={"class": "file-control"}),
+            "meta_description": forms.Textarea(attrs={"rows": 2}),
+            "canonical_url": forms.URLInput(attrs={"placeholder": "https://example.com/original-story"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["country"].label = "Written from"
+        self.fields["status"].required = False
+        if not (self.is_bound and "status" in self.data):
+            self.initial["status"] = Post.Status.PUBLISHED
+        if self.instance and self.instance.pk:
+            self.initial["tags"] = ", ".join(
+                tag.name for tag in self.instance.tags.all()
+            )
+
+    def clean_status(self):
+        return self.cleaned_data.get("status") or Post.Status.PUBLISHED
+
+    def save(self, commit=True):
+        post = super().save(commit=commit)
+        if commit:
+            names = [
+                name.strip()
+                for name in self.cleaned_data["tags"].split(",")
+                if name.strip()
+            ]
+            tags = []
+            for name in names[:10]:
+                slug = slugify(name)
+                tag, _ = Tag.objects.get_or_create(
+                    slug=slug,
+                    defaults={"name": name},
+                )
+                tags.append(tag)
+            post.tags.set(tags)
+        return post
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ("bio", "avatar", "website", "location", "is_private")
+
+
+class PostReportForm(forms.Form):
+    reason = forms.CharField(
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 4, "placeholder": "Why are you reporting this story?"}),
+    )
 
 class PostCommentForm(forms.ModelForm):
     class Meta:

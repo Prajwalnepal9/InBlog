@@ -10,7 +10,15 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
-from .models import PasswordResetOTP, Post, PostBookmark, PostComment, PostLike
+from .forms import PostForm
+from .models import (
+    Category,
+    PasswordResetOTP,
+    Post,
+    PostBookmark,
+    PostComment,
+    PostLike,
+)
 
 User = get_user_model()
 
@@ -246,6 +254,35 @@ class BlogWorkflowTests(TestCase):
         self.assertIn(post.get_absolute_url(), response.url)
         self.assertFalse(PostLike.objects.filter(post=post).exists())
 
+    def test_anonymous_readers_must_sign_in_to_open_an_article(self):
+        post = Post.objects.create(
+            title="Members only",
+            body="Story",
+            country="NP",
+            author=self.author,
+        )
+
+        response = self.client.get(post.get_absolute_url())
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse("login")))
+        self.assertIn(post.get_absolute_url(), response.url)
+        self.client.force_login(self.author)
+        article_response = self.client.get(post.get_absolute_url())
+        self.assertContains(article_response, post.created_at.strftime("%d/%m/%Y"))
+        self.assertContains(article_response, "Nepal")
+
+    def test_category_and_country_dropdowns_are_populated(self):
+        self.assertGreaterEqual(Category.objects.count(), 10)
+        country_choices = list(PostForm().fields["country"].choices)
+        self.assertGreaterEqual(len(country_choices), 200)
+        self.assertIn(("US", "United States of America"), country_choices)
+        self.client.force_login(self.author)
+        form_response = self.client.get(reverse("blog:create"))
+        self.assertContains(form_response, "Written from")
+        self.assertContains(form_response, 'value="US"')
+        self.assertContains(form_response, "Tech")
+
     def test_api_lists_and_returns_post_details(self):
         post = Post.objects.create(
             title="API story",
@@ -253,6 +290,12 @@ class BlogWorkflowTests(TestCase):
             author=self.author,
         )
 
+        list_response = self.client.get(reverse("blog:api_posts"))
+        detail_response = self.client.get(reverse("blog:api_post", args=[post.pk]))
+
+        self.assertEqual(list_response.status_code, 401)
+        self.assertEqual(detail_response.status_code, 401)
+        self.client.force_login(self.reader)
         list_response = self.client.get(reverse("blog:api_posts"))
         detail_response = self.client.get(reverse("blog:api_post", args=[post.pk]))
 
@@ -316,6 +359,7 @@ class BlogWorkflowTests(TestCase):
         for title in ("Django API one", "Django API two", "Unrelated story"):
             Post.objects.create(title=title, body="Story", author=self.author)
 
+        self.client.force_login(self.reader)
         search_response = self.client.get(
             reverse("blog:api_posts"),
             {"q": "django"},
@@ -347,6 +391,7 @@ class BlogWorkflowTests(TestCase):
             author=self.author,
         )
         comments_url = reverse("blog:api_post_comments", args=[post.pk])
+        self.assertEqual(self.client.get(comments_url).status_code, 401)
 
         unauthenticated_response = self.client.post(
             comments_url,
@@ -365,11 +410,15 @@ class BlogWorkflowTests(TestCase):
         self.assertEqual(create_response.status_code, 201)
         comment_id = create_response.json()["id"]
 
+        self.client.logout()
+        comment_url = reverse("blog:api_comment", args=[comment_id])
+        self.assertEqual(self.client.get(comments_url).status_code, 401)
+        self.assertEqual(self.client.get(comment_url).status_code, 401)
+        self.client.force_login(self.reader)
         list_response = self.client.get(comments_url)
         self.assertEqual(list_response.status_code, 200)
         self.assertEqual(list_response.json()[0]["body"], "A useful comment.")
         self.assertEqual(list_response.json()[0]["author"], self.reader.username)
-        comment_url = reverse("blog:api_comment", args=[comment_id])
         update_response = self.client.patch(
             comment_url,
             data={"body": "An updated comment."},
@@ -539,6 +588,11 @@ class BlogWorkflowTests(TestCase):
             post_security,
             [{"tokenAuth": []}, {"cookieAuth": []}],
         )
+        get_security = schema["paths"]["/api/v1/posts/"]["get"]["security"]
+        self.assertEqual(
+            get_security,
+            [{"tokenAuth": []}, {"cookieAuth": []}],
+        )
 
         docs_response = self.client.get(reverse("blog:api_docs"))
         self.assertEqual(docs_response.status_code, 200)
@@ -552,7 +606,7 @@ class BlogWorkflowTests(TestCase):
         url = reverse("blog:api_v1_posts", kwargs={"version": "v1"})
         for _ in range(100):
             response = self.client.get(url, REMOTE_ADDR="198.51.100.42")
-            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.status_code, 401)
 
         throttled_response = self.client.get(url, REMOTE_ADDR="198.51.100.42")
         self.assertEqual(throttled_response.status_code, 429)

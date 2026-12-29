@@ -8,17 +8,66 @@
     <h1>{% if is_edit %}Polish your story.{% else %}What’s on your mind?{% endif %}</h1>
     <p>Every good story starts with a first line. Make yours count.</p>
   </div>
-  <form class="content-form" method="post">
+  <form class="content-form" method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
-    {% for field in form %}
+    <div class="field-group">
+      <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+      {{ form.title }}
+      {% if form.title.errors %}<div class="field-error">{{ form.title.errors }}</div>{% endif %}
+    </div>
+    <div class="field-group">
+      <label for="{{ form.excerpt.id_for_label }}">{{ form.excerpt.label }}</label>
+      {{ form.excerpt }}
+      {% if form.excerpt.errors %}<div class="field-error">{{ form.excerpt.errors }}</div>{% endif %}
+    </div>
+    <div class="form-grid-three">
       <div class="field-group">
-        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% if field.help_text %}<div class="field-help">{{ field.help_text|safe }}</div>{% endif %}
-        {% if field.errors %}<div class="field-error">{{ field.errors }}</div>{% endif %}
+        <label for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
+        {{ form.category }}
+        {% if form.category.errors %}<div class="field-error">{{ form.category.errors }}</div>{% endif %}
       </div>
-    {% endfor %}
+      <div class="field-group">
+        <label for="{{ form.country.id_for_label }}">{{ form.country.label }}</label>
+        {{ form.country }}
+        {% if form.country.errors %}<div class="field-error">{{ form.country.errors }}</div>{% endif %}
+      </div>
+      <div class="field-group">
+        <label for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+        {{ form.status }}
+        {% if form.status.errors %}<div class="field-error">{{ form.status.errors }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="field-group">
+      <label for="{{ form.body.id_for_label }}">{{ form.body.label }}</label>
+      {{ form.body }}
+      {% if form.body.help_text %}<div class="field-help">{{ form.body.help_text|safe }}</div>{% endif %}
+      {% if form.body.errors %}<div class="field-error">{{ form.body.errors }}</div>{% endif %}
+    </div>
+    <div class="field-group">
+      <label for="{{ form.tags.id_for_label }}">{{ form.tags.label }}</label>
+      {{ form.tags }}
+      {% if form.tags.help_text %}<div class="field-help">{{ form.tags.help_text|safe }}</div>{% endif %}
+      {% if form.tags.errors %}<div class="field-error">{{ form.tags.errors }}</div>{% endif %}
+    </div>
+    <div class="form-grid-two">
+      <div class="field-group">
+        <label for="{{ form.featured_image.id_for_label }}">{{ form.featured_image.label }}</label>
+        {{ form.featured_image }}
+        {% if form.featured_image.errors %}<div class="field-error">{{ form.featured_image.errors }}</div>{% endif %}
+      </div>
+      <div class="field-group">
+        <label for="{{ form.canonical_url.id_for_label }}">{{ form.canonical_url.label }}</label>
+        {{ form.canonical_url }}
+        {% if form.canonical_url.errors %}<div class="field-error">{{ form.canonical_url.errors }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="field-group">
+      <label for="{{ form.meta_description.id_for_label }}">{{ form.meta_description.label }}</label>
+      {{ form.meta_description }}
+      {% if form.meta_description.help_text %}<div class="field-help">{{ form.meta_description.help_text|safe }}</div>{% endif %}
+      {% if form.meta_description.errors %}<div class="field-error">{{ form.meta_description.errors }}</div>{% endif %}
+    </div>
     <div class="form-actions"><button class="button" type="submit">{% if is_edit %}Save changes{% else %}Publish story{% endif %} <span aria-hidden="true">→</span></button><a class="text-link" href="{% if is_edit %}{{ post.get_absolute_url }}{% else %}{% url 'blog:home' %}{% endif %}">Cancel</a></div>
   </form>
 </section>

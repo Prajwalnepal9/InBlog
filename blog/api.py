@@ -2,6 +2,7 @@ import json
 
 from django.core.paginator import EmptyPage, Paginator
 from django.db.models import BooleanField, Count, Exists, OuterRef, Q, Value
+from django.utils.text import slugify
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -33,7 +34,7 @@ from .api_serializers import (
     PostPageResponseSerializer,
     PostResponseSerializer,
 )
-from .models import Post, PostBookmark, PostComment, PostLike
+from .models import Category, Post, PostBookmark, PostComment, PostLike, Tag
 
 MAX_PAGE_SIZE = 100
 SESSION_OR_TOKEN_AUTH = [{"tokenAuth": []}, {"cookieAuth": []}]
@@ -207,7 +208,9 @@ def post_collection_response(request, posts, pagination):
             many=False,
         ),
         400: APIErrorSerializer,
+        401: APIErrorSerializer,
     },
+    auth=SESSION_OR_TOKEN_AUTH,
 )
 @extend_schema(
     methods=["POST"],
@@ -223,7 +226,10 @@ def post_collection_response(request, posts, pagination):
 @api_view(["GET", "POST"])
 def post_list(request, version=None):
     if request.method == "GET":
+        if not request.user.is_authenticated:
+            return api_error("Authentication required.", 401)
         posts = posts_for_api(request.user)
+        posts = posts.filter(status=Post.Status.PUBLISHED)
         query = request.query_params.get("q", "").strip()
         if query:
             posts = posts.filter(
@@ -258,7 +264,10 @@ def post_list(request, version=None):
     if not request.user.is_authenticated:
         return api_error("Authentication required.", 401)
 
-    payload, error = parse_json_body(request, {"title", "excerpt", "body"})
+    payload, error = parse_json_body(
+        request,
+        {"title", "excerpt", "body", "status", "category", "country", "tags", "meta_description", "canonical_url"},
+    )
     if error:
         return error
 
@@ -272,7 +281,29 @@ def post_list(request, version=None):
         title=values["title"],
         excerpt=values.get("excerpt", ""),
         body=values["body"],
+        country=values.get("country", ""),
+        status=values.get("status", Post.Status.PUBLISHED),
+        meta_description=values.get("meta_description", ""),
+        canonical_url=values.get("canonical_url", ""),
     )
+    category_name = values.get("category", "").strip()
+    if category_name:
+        category, _ = Category.objects.get_or_create(
+            slug=slugify(category_name),
+            defaults={"name": category_name},
+        )
+        post.category = category
+        post.save(update_fields=["category"])
+    tags = []
+    for name in values.get("tags", [])[:10]:
+        name = name.strip()
+        if name:
+            tag, _ = Tag.objects.get_or_create(
+                slug=slugify(name),
+                defaults={"name": name},
+            )
+            tags.append(tag)
+    post.tags.set(tags)
     post = posts_for_api(request.user).get(pk=post.pk)
     return Response(PostResponseSerializer(post).data, status=201)
 
@@ -318,7 +349,8 @@ def bookmarked_posts(request, version=None):
 @extend_schema(
     methods=["GET"],
     operation_id="retrieve_api_post",
-    responses={200: PostResponseSerializer, 404: APIErrorSerializer},
+    auth=SESSION_OR_TOKEN_AUTH,
+    responses={200: PostResponseSerializer, 401: APIErrorSerializer, 404: APIErrorSerializer},
 )
 @extend_schema(
     methods=["PUT"],
@@ -354,8 +386,16 @@ def bookmarked_posts(request, version=None):
 )
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
 def post_detail(request, pk, version=None):
+    if request.method == "GET" and not request.user.is_authenticated:
+        return api_error("Authentication required.", 401)
     post = posts_for_api(request.user).filter(pk=pk).first()
     if post is None:
+        return api_error("Post not found.", 404)
+    if (
+        post.status == Post.Status.DRAFT
+        and (not request.user.is_authenticated or post.author_id != request.user.pk)
+        and request.method == "GET"
+    ):
         return api_error("Post not found.", 404)
 
     if request.method == "GET":
@@ -369,7 +409,10 @@ def post_detail(request, pk, version=None):
         post.delete()
         return Response(status=204)
 
-    payload, error = parse_json_body(request, {"title", "excerpt", "body"})
+    payload, error = parse_json_body(
+        request,
+        {"title", "excerpt", "body", "status", "category", "country", "tags", "meta_description", "canonical_url"},
+    )
     if error:
         return error
     if request.method == "PATCH":
@@ -377,6 +420,8 @@ def post_detail(request, pk, version=None):
             "title": post.title,
             "excerpt": post.excerpt,
             "body": post.body,
+            "status": post.status,
+            "country": str(post.country),
             **payload,
         }
     elif "excerpt" not in payload:
@@ -387,8 +432,31 @@ def post_detail(request, pk, version=None):
         return validation_error(serializer.errors)
 
     for field, value in serializer.validated_data.items():
-        setattr(post, field, value)
+        if field not in {"category", "tags"}:
+            setattr(post, field, value)
     post.save()
+    if "category" in serializer.validated_data:
+        category_name = serializer.validated_data["category"].strip()
+        if category_name:
+            category, _ = Category.objects.get_or_create(
+                slug=slugify(category_name),
+                defaults={"name": category_name},
+            )
+            post.category = category
+        else:
+            post.category = None
+        post.save(update_fields=["category"])
+    if "tags" in serializer.validated_data:
+        tags = []
+        for name in serializer.validated_data["tags"][:10]:
+            name = name.strip()
+            if name:
+                tag, _ = Tag.objects.get_or_create(
+                    slug=slugify(name),
+                    defaults={"name": name},
+                )
+                tags.append(tag)
+        post.tags.set(tags)
     post = posts_for_api(request.user).get(pk=post.pk)
     return Response(PostResponseSerializer(post).data)
 
@@ -396,7 +464,12 @@ def post_detail(request, pk, version=None):
 @extend_schema(
     methods=["GET"],
     operation_id="list_api_post_comments",
-    responses={200: CommentResponseSerializer(many=True), 404: APIErrorSerializer},
+    auth=SESSION_OR_TOKEN_AUTH,
+    responses={
+        200: CommentResponseSerializer(many=True),
+        401: APIErrorSerializer,
+        404: APIErrorSerializer,
+    },
 )
 @extend_schema(
     methods=["POST"],
@@ -412,6 +485,8 @@ def post_detail(request, pk, version=None):
 )
 @api_view(["GET", "POST"])
 def post_comments(request, pk, version=None):
+    if request.method == "GET" and not request.user.is_authenticated:
+        return api_error("Authentication required.", 401)
     post = Post.objects.filter(pk=pk).first()
     if post is None:
         return api_error("Post not found.", 404)
@@ -423,7 +498,7 @@ def post_comments(request, pk, version=None):
     if not request.user.is_authenticated:
         return api_error("Authentication required.", 401)
 
-    payload, error = parse_json_body(request, {"body"})
+    payload, error = parse_json_body(request, {"body", "parent_id"})
     if error:
         return error
 
@@ -431,10 +506,19 @@ def post_comments(request, pk, version=None):
     if not serializer.is_valid():
         return validation_error(serializer.errors)
 
+    parent = None
+    if serializer.validated_data.get("parent_id") is not None:
+        parent = post.comments.filter(
+            pk=serializer.validated_data["parent_id"],
+            parent__isnull=True,
+        ).first()
+        if parent is None:
+            return api_error("Parent comment not found.", 404)
     comment = PostComment.objects.create(
         post=post,
         author=request.user,
         body=serializer.validated_data["body"],
+        parent=parent,
     )
     return Response(CommentResponseSerializer(comment).data, status=201)
 
@@ -442,7 +526,12 @@ def post_comments(request, pk, version=None):
 @extend_schema(
     methods=["GET"],
     operation_id="retrieve_api_comment",
-    responses={200: CommentResponseSerializer, 404: APIErrorSerializer},
+    auth=SESSION_OR_TOKEN_AUTH,
+    responses={
+        200: CommentResponseSerializer,
+        401: APIErrorSerializer,
+        404: APIErrorSerializer,
+    },
 )
 @extend_schema(
     methods=["PUT"],
@@ -478,6 +567,8 @@ def post_comments(request, pk, version=None):
 )
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
 def comment_detail(request, pk, version=None):
+    if request.method == "GET" and not request.user.is_authenticated:
+        return api_error("Authentication required.", 401)
     comment = PostComment.objects.select_related("author").filter(pk=pk).first()
     if comment is None:
         return api_error("Comment not found.", 404)

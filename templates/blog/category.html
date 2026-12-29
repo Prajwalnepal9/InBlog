@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ category.name }} — InBlog{% endblock %}
+{% block content %}
+<section class="container form-page">
+  <h1>{{ category.name }}</h1>{% if category.description %}<p>{{ category.description }}</p>{% endif %}
+  {% for post in posts %}<article class="story-card"><h3><a href="{{ post.get_absolute_url }}">{{ post.title }}</a></h3></article>{% empty %}<p>No stories in this category.</p>{% endfor %}
+</section>
+{% endblock %}
